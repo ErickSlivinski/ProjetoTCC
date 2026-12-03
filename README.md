@@ -17,7 +17,7 @@ Firmware Arduino para ESP32 e sistema de automação e controle remoto seguro pa
 - **Timer automático** com minutos e segundos — fecha a válvula ao expirar
 - **Calibração pela tela:** ângulos salvos na memória permanente (`Preferences`)
 - **Internacionalização:** interface em Português, Inglês e Espanhol
-- **Operação híbrida:** botão **🔓 Liberar servo** no app desacopla o motor para operação manual sem forçar as engrenagens
+- **Operação híbrida:** botão **🔓 Liberar servo** no app, ou o botão **BOOT** da placa (segurar 1 s), desacopla o motor para operação manual sem forçar as engrenagens
 
 ---
 
@@ -29,6 +29,7 @@ Firmware Arduino para ESP32 e sistema de automação e controle remoto seguro pa
 - Botões de nível: **Fogo Alto**, **Fogo Baixo**, **Fechar agora**
 - Rota `/status` em JSON para atualização em tempo real (polling a cada 500 ms)
 - Sincronização de posição via botão **Marcar posição atual** (sem acionar o motor)
+- **Botão físico de liberar:** o botão **BOOT** da própria placa (GPIO0), mantido por 1 segundo, solta o servo e cancela o timer; o app mostra *Liberado* em até 0,5 s
 
 ---
 
@@ -48,9 +49,9 @@ O MG996R **não reporta posição** de volta ao ESP32. O firmware gerencia o est
 
 1. **Movimento:** Ao acionar qualquer botão ou slider, o servo se acopla automaticamente e executa a rampa suave até o destino.
 2. **Hold:** Ao chegar na posição, o servo permanece energizado e travado, mantendo o manípulo no lugar.
-3. **Liberar manualmente:** O botão **🔓 Liberar servo** no app chama `releaseServo()` — o motor desacopla e o manípulo pode ser girado à mão.
+3. **Liberar manualmente:** O botão **🔓 Liberar servo** no app (rota `/release`) ou o botão **BOOT** da placa (segurar por 1 s) chama `releaseServo()` — o motor desacopla, o timer é cancelado e o manípulo pode ser girado à mão. Essa é a única forma de liberar o servo: desconectar o celular ou o Wi-Fi **não** libera o manípulo.
 4. **Sincronizar após ajuste manual:** Use **Marcar posição atual** para informar ao sistema onde o manípulo está sem acionar o motor.
-5. **Fechamento pelo Timer:** Ao expirar, o servo acopla e executa o fechamento automaticamente.
+5. **Fechamento pelo Timer:** O timer roda dentro do ESP32 e, ao expirar, o servo acopla e executa o fechamento automaticamente, mesmo com o celular desconectado.
 
 > **Segurança:** O acendimento inicial (do fechado para a chama) é sempre feito presencialmente. O sistema foi projetado apenas para fechar ou reduzir a chama remotamente.
 
@@ -68,8 +69,12 @@ static const bool INVERT_SERVO_DIRECTION = true; // inverte o sentido de giro
 
 // Posições padrão (sobrescritas pela calibração salva)
 static const int POS_FECHADO    = 0;
-static const int POS_FOGO_ALTO  = 100;
-static const int POS_FOGO_BAIXO = 180;
+static const int POS_FOGO_ALTO  = 180;
+static const int POS_FOGO_BAIXO = 60;
+
+// Botão físico de liberar servo (BOOT da placa = GPIO0)
+static const int BTN_RELEASE_PIN = 0;
+static const uint32_t BTN_HOLD_MS = 1000;  // segurar 1 s
 ```
 
 Para trocar a rede Wi-Fi criada pelo ESP32:
@@ -114,8 +119,9 @@ static const char *AP_PASSWORD = "12345678";
 1. Conecte o sinal do servo no **GPIO26**.
 2. Alimente o servo com fonte externa estável de **6 V / 2.5 A+** (não pelo ESP32).
 3. Ligue o **GND** da fonte do servo ao **GND** do ESP32.
-4. Não fixe o servo ao manípulo com força antes de testar os ângulos.
-5. Faça os primeiros testes com o gás fechado.
+4. O botão de liberar é o **BOOT** da própria placa ESP32 (GPIO0): não precisa de fio nem de componente extra.
+5. Não fixe o servo ao manípulo com força antes de testar os ângulos.
+6. Faça os primeiros testes com o gás fechado.
 
 ### 3. Gravar e Conectar
 1. Grave o firmware no ESP32 pela Arduino IDE.
@@ -130,7 +136,15 @@ static const char *AP_PASSWORD = "12345678";
 5. Use o slider para ajuste fino e clique em **Salvar** em cada nível.
 6. Teste os botões **Fogo Alto**, **Fogo Baixo** e **Fechar agora**.
 
-### 5. Inversão de Sentido de Giro
+### 5. Botão BOOT (liberar servo)
+1. Com o sistema ligado e funcionando, **segure o botão BOOT por 1 segundo**.
+2. O servo é solto, o timer é cancelado e o monitor serial mostra `Botao BOOT: servo liberado`.
+3. O app passa a mostrar *Liberado* em até 0,5 s, sem precisar recarregar a página.
+4. Para repetir, solte o botão e aperte de novo.
+
+> **Atenção:** não aperte o BOOT enquanto liga ou reinicia a placa — nesse momento ele coloca o ESP32 em modo de gravação. Para gravar um firmware novo, o BOOT continua servindo normalmente para isso.
+
+### 6. Inversão de Sentido de Giro
 Se o servo girar ao contrário, altere em `FogaoTemas.ino`:
 ```cpp
 static const bool INVERT_SERVO_DIRECTION = false; // ou true
